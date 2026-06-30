@@ -1,0 +1,201 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* The Tech-Forward Scale - Light Mode (Crisp White & Light Slate) */
+    --background: 216 33% 97%;     /* #F4F6F9 (Light Slate background) */
+    --foreground: 224 60% 11%;     /* #0B132B (Midnight Navy text) */
+    --card: 0 0% 100%;             /* Crisp Pure White for cards */
+    --card-foreground: 224 60% 11%;/* #0B132B */
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 60% 11%;
+    
+    /* Primary & Secondary using Electric Indigo (#4361EE) and Emerald Mint (#06D6A0) */
+    --primary: 230 83% 60%;        /* #4361EE (Vibrant Electric Indigo) */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 165 93% 42%;      /* #06D6A0 (Emerald Mint for growth highlights) */
+    --secondary-foreground: 224 60% 11%;
+    
+    /* Muted states & Borders optimized for high-tech interfaces */
+    --muted: 214 32% 91%;
+    --muted-foreground: 219 14% 45%;
+    --accent: 230 83% 60%;
+    --accent-foreground: 0 0% 100%;
+    --success: 165 93% 42%;       /* Emerald Mint mapping */
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 10%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 88%;
+    --input: 214 32% 88%;
+    --ring: 230 83% 60%;
+    
+    /* Chart mappings matching a modern SaaS analytics aesthetic */
+    --chart-1: 230 83% 60%;       /* Electric Indigo */
+    --chart-2: 165 93% 42%;       /* Emerald Mint */
+    --chart-3: 197 71% 52%;       /* Cyber Blue */
+    --chart-4: 280 65% 55%;       /* Deep Tech Violet */
+    --chart-5: 219 14% 45%;       /* Cool Slate */
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    /* Ultra-sleek, premium Dark Mode for cloud architecture */
+    --background: 224 60% 8%;      /* Darker shade of Midnight Navy */
+    --foreground: 216 33% 97%;     /* #F4F6F9 */
+    --card: 224 60% 12%;           /* Deep Navy Card surfaces */
+    --card-foreground: 216 33% 97%;
+    --popover: 224 60% 12%;
+    --popover-foreground: 216 33% 97%;
+    
+    --primary: 230 83% 65%;        /* Shifted slightly brighter for dark-mode contrast */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 165 93% 45%;
+    --secondary-foreground: 224 60% 8%;
+    
+    --muted: 224 45% 16%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 230 83% 65%;
+    --accent-foreground: 0 0% 100%;
+    --success: 165 93% 45%;
+    --success-foreground: 224 60% 8%;
+    --warning: 38 92% 56%;
+    --warning-foreground: 0 0% 10%;
+    --destructive: 0 84% 65%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 224 45% 18%;
+    --input: 224 45% 18%;
+    --ring: 230 83% 65%;
+    
+    --chart-1: 230 83% 65%;
+    --chart-2: 165 93% 45%;
+    --chart-3: 197 71% 57%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 215 20% 65%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+@layer utilities {
+  @keyframes marquee {
+    0% {
+      transform: translateX(0);
+    }
+    100% {
+      transform: translateX(-50%);
+    }
+  }
+  .animate-marquee {
+    animation: marquee 20s linear infinite;
+  }
+
+  /* Responsive container utilities */
+  .container-responsive {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  @media (min-width: 768px) {
+    .container-responsive {
+      max-width: 768px;
+      padding-left: 1.5rem;
+      padding-right: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .container-responsive {
+      max-width: 1024px;
+      padding-left: 2rem;
+      padding-right: 2rem;
+    }
+  }
+
+  @media (min-width: 1440px) {
+    .container-responsive {
+      max-width: 1440px;
+    }
+  }
+
+  /* Mobile-first grid utilities */
+  .grid-responsive {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  @media (min-width: 768px) {
+    .grid-responsive {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .grid-responsive {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2rem;
+    }
+  }
+
+  /* Responsive text utilities */
+  .text-responsive-sm {
+    font-size: 0.875rem;
+  }
+
+  @media (min-width: 768px) {
+    .text-responsive-sm {
+      font-size: 1rem;
+    }
+  }
+
+  .text-responsive-base {
+    font-size: 1rem;
+  }
+
+  @media (min-width: 768px) {
+    .text-responsive-base {
+      font-size: 1.125rem;
+    }
+  }
+
+  .text-responsive-lg {
+    font-size: 1.25rem;
+  }
+
+  @media (min-width: 768px) {
+    .text-responsive-lg {
+      font-size: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .text-responsive-lg {
+      font-size: 1.875rem;
+    }
+  }
+
+  /* Hide scrollbar but keep functionality */
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}

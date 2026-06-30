@@ -1,0 +1,40 @@
+# Inventor Design Studio - FastBite POS
+# robots.txt for production
+
+User-agent: *
+Allow: /
+Allow: /auth
+Allow: /customer-app
+Allow: /qr-ordering
+Allow: /menu-board
+
+# Disallow private/admin areas
+Disallow: /admin
+Disallow: /manager
+Disallow: /pos
+Disallow: /kds
+Disallow: /support-portal
+Disallow: /analytics-hub
+Disallow: /payroll-dashboard
+Disallow: /time-clock
+
+# Sitemap location
+Sitemap: https://yourdomain.com/sitemap.xml
+
+# Specific bot configurations
+User-agent: Googlebot
+Allow: /
+Crawl-delay: 0
+
+User-agent: Bingbot
+Allow: /
+Crawl-delay: 1
+
+User-agent: Twitterbot
+Allow: /
+
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: *
+Allow: /
