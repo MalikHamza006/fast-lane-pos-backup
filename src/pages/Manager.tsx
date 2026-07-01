@@ -65,14 +65,17 @@ import {
   Home,
   Heart,
   RefreshCw,
-  Gift
+  Gift,
+  LogOut
 } from "lucide-react";
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
+import { useLogout } from "@/hooks/useLogout";
 
 export default function Manager() {
   const location = useLocation();
   const { user, loading: authLoading } = useAuth();
+  const { logout } = useLogout();
   const [checkComplete, setCheckComplete] = useState(false);
   const [hasAccess, setHasAccess] = useState(false);
   const [activeTab, setActiveTab] = useState("kpi");
@@ -257,6 +260,16 @@ export default function Manager() {
                 Analytics Hub
               </Button>
             </Link>
+            {/* Logout Button */}
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={logout}
+              className="text-xs h-9 hover-lift border-red-200 hover:border-red-400 hover:bg-red-50 hover:text-red-600 transition-all duration-200 text-red-500"
+            >
+              <LogOut className="w-4 h-4 mr-1.5" />
+              Logout
+            </Button>
           </div>
         </div>
       </header>

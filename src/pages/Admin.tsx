@@ -22,9 +22,11 @@ import {
   Lock, 
   ShieldCheck, 
   Database,
-  Home
+  Home,
+  LogOut
 } from "lucide-react";
 import { useState, useEffect } from "react";
+import { useLogout } from "@/hooks/useLogout";
 
 /* DASHBOARDS */
 import { FeedbackDashboard } from "@/components/manager/FeedbackDashboard";
@@ -47,9 +49,14 @@ import { SetupWizard } from "@/components/SetupWizard";
 
 export default function Admin() {
   const { adminUser, loading: adminLoading } = useAdminAuth();
+  const { logout } = useLogout();
   const [showSetupWizard, setShowSetupWizard] = useState(false);
   const [activeTab, setActiveTab] = useState("kpi");
   const [branchExists, setBranchExists] = useState<boolean | null>(null);
+  const [setupCompleted, setSetupCompleted] = useState<boolean>(() => {
+    // Check localStorage to see if setup was already completed
+    return localStorage.getItem('admin_setup_completed') === 'true';
+  });
 
   /* ---------------- BRANCH CHECK WITH BETTER HANDLING ---------------- */
   const { data: branchCount = 0, refetch: refetchBranchCount } = useQuery({
@@ -64,7 +71,15 @@ export default function Admin() {
           console.error("Error fetching branch count:", error);
           throw error;
         }
-        setBranchExists((count || 0) > 0);
+        const hasBranches = (count || 0) > 0;
+        setBranchExists(hasBranches);
+        
+        // If branches exist, mark setup as completed
+        if (hasBranches) {
+          localStorage.setItem('admin_setup_completed', 'true');
+          setSetupCompleted(true);
+        }
+        
         return count || 0;
       } catch (error) {
         console.error("Branch check failed:", error);
@@ -76,11 +91,14 @@ export default function Admin() {
     retry: 1,
   });
 
+  // Check if setup should show - ONLY if branches don't exist AND setup not completed
   useEffect(() => {
-    if (adminUser && branchCount === 0) {
+    if (adminUser && branchCount === 0 && !setupCompleted) {
       setShowSetupWizard(true);
+    } else {
+      setShowSetupWizard(false);
     }
-  }, [adminUser, branchCount]);
+  }, [adminUser, branchCount, setupCompleted]);
 
   // Listen for branch creation/update events
   useEffect(() => {
@@ -153,6 +171,9 @@ export default function Admin() {
         open={showSetupWizard}
         onComplete={() => {
           setShowSetupWizard(false);
+          // Mark setup as completed
+          localStorage.setItem('admin_setup_completed', 'true');
+          setSetupCompleted(true);
           refetchBranchCount(); // Refresh branch count after setup
         }}
       />
@@ -182,6 +203,15 @@ export default function Admin() {
                   Back to Store
                 </Button>
               </Link>
+              <Button 
+                size="sm" 
+                variant="outline" 
+                onClick={logout}
+                className="text-xs h-9 gap-1.5 hover-lift border-red-200 hover:border-red-400 hover:bg-red-50 hover:text-red-600 transition-all duration-200 text-red-500"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Logout
+              </Button>
             </div>
           </div>
         </header>

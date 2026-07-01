@@ -24,7 +24,14 @@ const AnalyticsHub = lazy(() => import("./pages/AnalyticsHub"));
 const Blog = lazy(() => import("./pages/Blog"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 // Loading fallback component
 const LoadingFallback = () => (
@@ -45,21 +52,26 @@ const App = () => (
         <BrowserRouter>
           <Suspense fallback={<LoadingFallback />}>
             <Routes>
+              {/* Public Routes */}
               <Route path="/" element={<Index />} />
               <Route path="/auth" element={<Auth />} />
+              <Route path="/customer" element={<CustomerApp />} />
+              <Route path="/menu-board" element={<MenuBoard />} />
+              <Route path="/qr-order" element={<QROrdering />} />
+              <Route path="/blog" element={<Blog />} />
+              
+              {/* Protected Routes */}
               <Route path="/pos" element={<POS />} />
               <Route path="/kds" element={<KDS />} />
               <Route path="/manager" element={<Manager />} />
               <Route path="/admin" element={<Admin />} />
               <Route path="/display" element={<CustomerDisplay />} />
-              <Route path="/customer" element={<CustomerApp />} />
-              <Route path="/menu-board" element={<MenuBoard />} />
-              <Route path="/qr-order" element={<QROrdering />} />
               <Route path="/time-clock" element={<TimeClock />} />
               <Route path="/hr/payroll" element={<PayrollDashboard />} />
               <Route path="/support-portal" element={<SupportPortal />} />
               <Route path="/analytics-hub" element={<AnalyticsHub />} />
-              <Route path="/blog" element={<Blog />} />
+              
+              {/* 404 Fallback */}
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
