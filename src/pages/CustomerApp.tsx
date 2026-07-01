@@ -10,6 +10,7 @@ import { ShoppingCart, Plus, Minus, Star, Clock, Calendar, UtensilsCrossed, Coff
 import { useToast } from "@/hooks/use-toast";
 import { LiveChat } from "@/components/chat/LiveChat";
 import { orderService, type PlaceOrderData } from "@/services/orderService";
+import { OrderSlip } from "@/components/OrderSlip";
 import {
   Dialog,
   DialogContent,
@@ -29,11 +30,11 @@ import {
 
 // Define an alternative premium 3-color combo palette (Midnight & Gold)
 const THEME_COLORS = {
-  primary: "#1B2A4A",      // Sophisticated Midnight Navy
-  secondary: "#C5A059",    // Luxurious Warm Gold
-  background: "#F5F7FA",   // Soft Clean Crisp White/Gray
-  textDark: "#111827",     // Deep Slate/Charcoal for ultra-readable text
-  textLight: "#FFFFFF"     // Pure White for high-contrast elements
+  primary: "#1B2A4A",
+  secondary: "#C5A059",
+  background: "#F5F7FA",
+  textDark: "#111827",
+  textLight: "#FFFFFF"
 };
 
 export default function CustomerApp() {
@@ -48,6 +49,8 @@ export default function CustomerApp() {
   const [customerPhone, setCustomerPhone] = useState('');
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const [showOrderSlip, setShowOrderSlip] = useState(false);
+  const [completedOrder, setCompletedOrder] = useState<any>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -157,7 +160,13 @@ export default function CustomerApp() {
     return icons[categoryName] || UtensilsCrossed;
   };
 
-  // Handle place order
+  const calculateOrderTotals = (items: any[]) => {
+    const subtotal = items.reduce((sum, item) => sum + (item.price || item.base_price) * item.quantity, 0);
+    const tax = subtotal * 0.16;
+    const total = subtotal + tax;
+    return { subtotal, tax, total };
+  };
+
   const handlePlaceOrder = async () => {
     if (cart.length === 0) {
       toast({
@@ -170,13 +179,11 @@ export default function CustomerApp() {
 
     setIsPlacingOrder(true);
     try {
-      // Get the branch ID
       const branchId = await orderService.getBranchId();
       if (!branchId) {
         throw new Error("No active branch found");
       }
 
-      // Prepare order data
       const orderData: PlaceOrderData = {
         items: cart.map(item => ({
           id: item.id,
@@ -195,15 +202,32 @@ export default function CustomerApp() {
 
       console.log('Placing order with data:', orderData);
 
-      // Place the order
       const result = await orderService.placeOrder(orderData);
 
       if (result.success) {
-        // Clear the cart
+        const { subtotal, tax, total } = calculateOrderTotals(cart);
+        setCompletedOrder({
+          orderNumber: result.order.order_number,
+          orderType: orderType,
+          items: cart.map(item => ({
+            id: item.id,
+            name: item.name,
+            quantity: item.quantity,
+            price: item.price || item.base_price || 0,
+          })),
+          subtotal,
+          tax,
+          total,
+          customerName: customerName || 'Guest',
+          tableNumber: tableNumber || undefined,
+          paymentMethod: 'Cash',
+          orderDate: new Date().toLocaleString(),
+        });
+        
         setCart([]);
         setIsOrderDialogOpen(false);
+        setShowOrderSlip(true);
         
-        // Reset form
         setTableNumber('');
         setCustomerName('');
         setCustomerPhone('');
@@ -334,7 +358,6 @@ export default function CustomerApp() {
               <p className="opacity-70 mt-2" style={{ color: THEME_COLORS.textDark }}>Try adjusting your search</p>
             </div>
           ) : searchQuery ? (
-            // Show filtered items in grid
             <div className="grid-responsive">
               {filteredItems.map((item) => (
                 <MenuItemCard 
@@ -346,7 +369,6 @@ export default function CustomerApp() {
               ))}
             </div>
           ) : (
-            // Show items by category
             uniqueCategories.map((category) => {
               const categoryItems = menuItems.filter(
                 (item) => item.category_id === category.id
@@ -555,6 +577,24 @@ export default function CustomerApp() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Order Slip */}
+      {showOrderSlip && completedOrder && (
+        <OrderSlip
+          isOpen={showOrderSlip}
+          onClose={() => setShowOrderSlip(false)}
+          orderNumber={completedOrder.orderNumber}
+          orderType={completedOrder.orderType}
+          items={completedOrder.items}
+          subtotal={completedOrder.subtotal}
+          tax={completedOrder.tax}
+          total={completedOrder.total}
+          customerName={completedOrder.customerName}
+          tableNumber={completedOrder.tableNumber}
+          orderDate={completedOrder.orderDate}
+          paymentMethod={completedOrder.paymentMethod}
+        />
+      )}
 
       {/* Live Chat Support */}
       <LiveChat senderType="customer" />
