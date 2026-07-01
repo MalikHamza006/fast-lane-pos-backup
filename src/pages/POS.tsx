@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
 
@@ -21,6 +21,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -60,6 +61,12 @@ import {
   Receipt,
   CheckCircle,
   AlertCircle,
+  Bell,
+  Loader2,
+  ListOrdered,
+  Clock,
+  DollarSign,
+  RefreshCw,
 } from "lucide-react";
 
 /* ---------------- HELPER FUNCTIONS ---------------- */
@@ -93,10 +100,26 @@ interface OrderItem {
   category_id?: string;
 }
 
+interface PendingOrder {
+  id: string;
+  order_number: number;
+  order_type: string;
+  status: string;
+  pos_status: string;
+  payment_status: string;
+  total_amount: number;
+  customer_name?: string;
+  customer_phone?: string;
+  table_number?: string;
+  created_at: string;
+  order_items: any[];
+}
+
 /* ---------------- COMPONENT ---------------- */
 
 const POS = () => {
   const { user, signOut } = useAuth();
+  const queryClient = useQueryClient();
 
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -111,6 +134,14 @@ const POS = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [defaultCashierId, setDefaultCashierId] = useState<string | null>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
+
+  // State for verification
+  const [selectedPendingOrder, setSelectedPendingOrder] = useState<PendingOrder | null>(null);
+  const [isVerifyDialogOpen, setIsVerifyDialogOpen] = useState(false);
+  const [verifyPaymentMethod, setVerifyPaymentMethod] = useState<"cash" | "card" | "easypaisa">("cash");
+  const [isVerifying, setIsVerifying] = useState(false);
+  // Track previous pending count to reduce console spam
+  const prevPendingCount = useRef<number>(0);
 
   /* ---------------- HELPERS ---------------- */
 
@@ -168,7 +199,6 @@ const POS = () => {
     queryKey: ["branches"],
     queryFn: async () => {
       try {
-        console.log("🔍 Fetching branches from database...");
         const { data, error } = await supabase
           .from("branches")
           .select("*")
@@ -194,7 +224,7 @@ const POS = () => {
           }];
         }
         
-        console.log("✅ Branches loaded from database:", data);
+        console.log("✅ Branches loaded from database:", data.length, "branches");
         return data;
       } catch (error) {
         console.error("❌ Error in branches query:", error);
@@ -212,83 +242,70 @@ const POS = () => {
 
   // Set default branch when branches load
   useEffect(() => {
-    console.log("📋 Branches effect triggered:", branches);
     if (branches && branches.length > 0) {
       const firstBranch = branches[0];
       if (firstBranch && firstBranch.id && !selectedBranch) {
         setSelectedBranch(firstBranch.id);
-        console.log("✅ Selected branch set to:", firstBranch.id, firstBranch.branch_name);
+        // Only log once
+        if (prevPendingCount.current === 0) {
+          console.log("✅ Selected branch set to:", firstBranch.id, firstBranch.branch_name);
+        }
       }
     }
   }, [branches]);
 
-  // Fetch tables
-  const { data: tables = [], isLoading: tablesLoading, refetch: refetchTables } = useQuery({
-    queryKey: ["tables", selectedBranch],
-    queryFn: async () => {
-      if (!selectedBranch) {
-        console.log("📋 No branch selected");
-        return [];
+  // Fetch tables - Updated to handle null branch_id and show all tables
+const { data: tables = [], isLoading: tablesLoading, refetch: refetchTables } = useQuery({
+  queryKey: ["tables", selectedBranch],
+  queryFn: async () => {
+    try {
+      console.log("📋 Fetching tables for branch:", selectedBranch);
+      
+      // Build the query - get all tables
+      let query = supabase
+        .from("restaurant_tables")
+        .select("id, branch_id, table_number, seats, status")
+        .order("table_number");
+
+      // If a branch is selected AND it's not "all", filter by branch_id
+      // Also handle the case where branch_id might be null (global tables)
+      if (selectedBranch && selectedBranch !== "all") {
+        // Get tables that either match the branch OR have null branch_id (global tables)
+        query = query.or(`branch_id.eq.${selectedBranch},branch_id.is.null`);
       }
 
-      try {
-        console.log("📋 Fetching tables for branch:", selectedBranch);
-        
-        let { data, error } = await supabase
+      const { data, error } = await query;
+      
+      if (error) {
+        console.error("❌ Error fetching tables:", error);
+        // Fallback: get all tables
+        const { data: allTables, error: allError } = await supabase
           .from("restaurant_tables")
           .select("id, branch_id, table_number, seats, status")
-          .eq("branch_id", selectedBranch)
-          .eq("status", "available")
           .order("table_number");
-
-        if (error) {
-          console.error("❌ Error fetching tables:", error);
-          const { data: allTables, error: allError } = await supabase
-            .from("restaurant_tables")
-            .select("id, branch_id, table_number, seats, status")
-            .eq("status", "available")
-            .order("table_number");
-          
-          if (allError) {
-            console.error("❌ Error fetching all tables:", allError);
-            return [];
-          }
-          
-          console.log("✅ All tables loaded:", allTables);
-          return allTables ?? [];
+        
+        if (allError) {
+          console.error("❌ Error fetching all tables:", allError);
+          return [];
         }
         
-        if (!data || data.length === 0) {
-          console.log("⚠️ No tables found with branch_id, trying all tables...");
-          const { data: allTables, error: allError } = await supabase
-            .from("restaurant_tables")
-            .select("id, branch_id, table_number, seats, status")
-            .eq("status", "available")
-            .order("table_number");
-          
-          if (allError) {
-            console.error("❌ Error fetching all tables:", allError);
-            return [];
-          }
-          
-          console.log("✅ All tables loaded:", allTables);
-          return allTables ?? [];
-        }
-        
-        console.log("✅ Tables loaded from database:", data);
-        return data ?? [];
-        
-      } catch (error) {
-        console.error("❌ Error fetching tables:", error);
-        toast.error("Failed to load tables. Please refresh.");
-        return [];
+        console.log("✅ All tables loaded (fallback):", allTables?.length || 0);
+        return allTables ?? [];
       }
-    },
-    enabled: !!selectedBranch,
-    retry: 2,
-    staleTime: 1000 * 60 * 5,
-  });
-
+      
+      console.log("✅ Tables loaded:", data?.length || 0, "tables");
+      console.log("📋 Tables data:", data);
+      return data ?? [];
+      
+    } catch (error) {
+      console.error("❌ Error fetching tables:", error);
+      return [];
+    }
+  },
+  enabled: true, // Always fetch tables
+  retry: 2,
+  staleTime: 1000 * 60 * 2, // 2 minutes
+});
   // Fetch user profile
   const { data: profile } = useQuery({
     queryKey: ["cashier-profile", user?.id],
@@ -310,12 +327,54 @@ const POS = () => {
     enabled: !!user,
   });
 
+  // Fetch pending orders for POS verification
+  const { data: pendingOrders = [], isLoading: pendingLoading, refetch: refetchPending } = useQuery({
+    queryKey: ["pos_pending_orders", selectedBranch],
+    queryFn: async () => {
+      try {
+        let query = supabase
+          .from("orders")
+          .select(`
+            *,
+            order_items (
+              *,
+              menu_items (name),
+              combos (name)
+            )
+          `)
+          .eq('pos_status', 'pending')
+          .order('created_at', { ascending: true });
+
+        if (selectedBranch && selectedBranch !== "all") {
+          query = query.eq('branch_id', selectedBranch);
+        }
+
+        const { data, error } = await query;
+        
+        if (error) {
+          console.error("❌ Error fetching pending orders:", error);
+          return [];
+        }
+        
+        // Only log when count changes
+        if (data?.length !== prevPendingCount.current) {
+          console.log(`📋 Pending orders: ${data?.length || 0} order(s)`);
+          prevPendingCount.current = data?.length || 0;
+        }
+        
+        return data || [];
+      } catch (error) {
+        console.error("❌ Error in pending orders query:", error);
+        return [];
+      }
+    },
+    refetchInterval: 5000,
+  });
+
   /* ---------------- ENSURE DEFAULT CASHIER ---------------- */
 
   const ensureDefaultCashier = async () => {
     try {
-      console.log("👤 Ensuring default cashier exists...");
-      
       const { data: existingProfiles, error: fetchError } = await supabase
         .from("profiles")
         .select("id")
@@ -328,7 +387,7 @@ const POS = () => {
       
       if (existingProfiles && existingProfiles.length > 0) {
         const cashierId = existingProfiles[0].id;
-        console.log("✅ Using existing profile:", cashierId);
+        console.log("✅ Cashier profile found:", cashierId);
         return cashierId;
       }
       
@@ -392,7 +451,6 @@ const POS = () => {
       const cashierId = await ensureDefaultCashier();
       if (cashierId) {
         setDefaultCashierId(cashierId);
-        console.log("✅ Default cashier initialized:", cashierId);
       } else {
         console.warn("⚠️ Could not initialize default cashier");
       }
@@ -400,6 +458,32 @@ const POS = () => {
     
     initCashier();
   }, []);
+
+  /* ---------------- REALTIME SUBSCRIPTION ---------------- */
+
+  useEffect(() => {
+    const channel = supabase
+      .channel('pos-realtime')
+      .on('broadcast', { event: 'new-order' }, (payload) => {
+        console.log('📦 New order received in POS:', payload?.payload?.orderNumber || '');
+        queryClient.invalidateQueries({ queryKey: ['pos_pending_orders'] });
+        toast.info('New order received! 👀', {
+          icon: <Bell className="w-4 h-4 text-blue-500" />,
+        });
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'orders' },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ['pos_pending_orders'] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [queryClient]);
 
   /* ---------------- OPTIMIZED GROUPING ---------------- */
 
@@ -461,12 +545,6 @@ const POS = () => {
   const handleClear = () => setOrderItems([]);
 
   const handleCheckout = () => {
-    console.log("🛒 Checkout clicked");
-    console.log("Selected branch:", selectedBranch);
-    console.log("Branches:", branches);
-    console.log("Tables available:", tables);
-    console.log("Selected table ID:", selectedTableId);
-    
     if (!orderItems.length) {
       toast.error("Add items first");
       return;
@@ -485,7 +563,6 @@ const POS = () => {
   const getValidCashierId = async (): Promise<string | null> => {
     // First, try to use the authenticated user's ID
     if (user?.id && isValidUUID(user.id)) {
-      // Check if this user exists in profiles
       const { data: userProfile, error: userError } = await supabase
         .from("profiles")
         .select("id")
@@ -493,18 +570,14 @@ const POS = () => {
         .single();
       
       if (!userError && userProfile) {
-        console.log("✅ Using authenticated user as cashier:", user.id);
         return user.id;
       }
     }
     
-    // If authenticated user doesn't have a profile, use default cashier
     if (defaultCashierId && isValidUUID(defaultCashierId)) {
-      console.log("✅ Using default cashier:", defaultCashierId);
       return defaultCashierId;
     }
     
-    // Try to get any existing profile
     try {
       const { data: anyProfile, error: anyError } = await supabase
         .from("profiles")
@@ -513,39 +586,90 @@ const POS = () => {
         .single();
       
       if (!anyError && anyProfile) {
-        console.log("✅ Using any available profile:", anyProfile.id);
         return anyProfile.id;
       }
     } catch (error) {
-      console.warn("⚠️ Error fetching any profile:", error);
+      // Silent fail
     }
     
-    // Try to create a new profile
-    try {
-      const newId = crypto.randomUUID ? crypto.randomUUID() : generateId();
-      const { data: newProfile, error: createError } = await supabase
-        .from("profiles")
-        .insert({
-          id: newId,
-          full_name: "Auto-created Cashier",
-          role: "cashier"
-        })
-        .select()
-        .single();
-      
-      if (!createError && newProfile) {
-        console.log("✅ Created new cashier profile:", newProfile.id);
-        setDefaultCashierId(newProfile.id);
-        return newProfile.id;
-      }
-    } catch (error) {
-      console.error("❌ Failed to create new profile:", error);
-    }
-    
-    // Last resort - generate a temporary UUID and hope the database accepts it
     const tempId = crypto.randomUUID ? crypto.randomUUID() : generateId();
-    console.warn("⚠️ Using temporary cashier ID:", tempId);
     return tempId;
+  };
+
+  /* ---------------- VERIFY ORDER ---------------- */
+
+  const handleVerifyOrder = async () => {
+    if (!selectedPendingOrder) {
+      toast.error("No order selected");
+      return;
+    }
+
+    setIsVerifying(true);
+    try {
+      const cashierId = await getValidCashierId();
+      
+      if (!cashierId) {
+        toast.error("Could not get cashier ID. Please contact admin.");
+        return;
+      }
+
+      console.log(`🔍 Verifying order #${selectedPendingOrder.order_number}...`);
+
+      const { error } = await supabase
+        .from('orders')
+        .update({
+          pos_status: 'verified',
+          payment_status: 'paid',
+          cashier_id: cashierId,
+          payment_method: verifyPaymentMethod,
+          cashier_verified_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', selectedPendingOrder.id);
+
+      if (error) {
+        console.error("❌ Error verifying order:", error);
+        toast.error(error.message || "Failed to verify order");
+        return;
+      }
+
+      console.log(`✅ Order #${selectedPendingOrder.order_number} verified!`);
+
+      // Notify KDS using send() (works correctly)
+      try {
+        const channel = supabase.channel('kds-realtime');
+        await channel.send({
+          type: 'broadcast',
+          event: 'order-verified',
+          payload: { 
+            orderId: selectedPendingOrder.id,
+            orderNumber: selectedPendingOrder.order_number,
+            timestamp: new Date().toISOString()
+          },
+        });
+        console.log(`✅ Broadcast sent to KDS for order #${selectedPendingOrder.order_number}`);
+      } catch (broadcastError) {
+        console.error('Error sending broadcast to KDS:', broadcastError);
+      }
+
+      toast.success(`Order #${selectedPendingOrder.order_number} verified and sent to kitchen! 🍳`);
+
+      setIsVerifyDialogOpen(false);
+      setSelectedPendingOrder(null);
+      refetchPending();
+      
+    } catch (error: any) {
+      console.error("❌ Error in verification:", error);
+      toast.error(error.message || "Failed to verify order");
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const openVerifyDialog = (order: PendingOrder) => {
+    setSelectedPendingOrder(order);
+    setVerifyPaymentMethod("cash");
+    setIsVerifyDialogOpen(true);
   };
 
   /* ---------------- CHECKOUT ---------------- */
@@ -564,10 +688,6 @@ const POS = () => {
 
       // Validate dine-in table selection
       if (orderType === "dine_in") {
-        console.log("🔍 Validating table selection...");
-        console.log("Selected table ID:", selectedTableId);
-        console.log("Tables available:", tables);
-        
         if (!selectedTableId || selectedTableId === "" || selectedTableId === "no-tables") {
           toast.error("Please select a table for dine-in orders");
           return;
@@ -579,28 +699,26 @@ const POS = () => {
         }
         
         const selectedTable = tables.find(t => t.id === selectedTableId);
-        console.log("Selected table object:", selectedTable);
-        
         if (!selectedTable) {
           toast.error("Selected table is not available. Please select another table.");
           return;
         }
         
         if (!isValidUUID(selectedTable.id)) {
-          console.error("Invalid UUID format for table:", selectedTable.id);
           toast.error("Invalid table selection. Please select a valid table.");
           return;
         }
         
+        // Check if table is available
         if (selectedTable.status !== "available") {
-          toast.error("Table is no longer available. Please select another table.");
+          toast.error(`Table #${selectedTable.table_number} is currently occupied. Please select another table.`);
           return;
         }
       }
 
       const { subtotal, tax, total } = calculateTotals();
 
-      // Get a valid cashier ID
+      // Get valid cashier ID
       const cashierId = await getValidCashierId();
       
       if (!cashierId) {
@@ -608,42 +726,47 @@ const POS = () => {
         return;
       }
 
-      console.log("✅ Using cashier ID:", cashierId);
-
-      // Prepare order data - ONLY include fields that exist in the table
+      // CRITICAL: Orders from POS are automatically verified
       const orderData: any = {
         order_type: orderType,
-        status: "pending",
+        status: 'pending',
+        pos_status: 'verified', // ✅ AUTOMATICALLY VERIFIED (cashier created it)
+        payment_status: 'paid', // ✅ Payment is already processed
+        payment_method: paymentMethod, // ✅ Payment method is already selected
         total_amount: total,
         tax_amount: tax,
         branch_id: selectedBranch,
+        cashier_id: cashierId,
+        cashier_verified_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       };
 
-      // Only add cashier_id if we have a valid UUID
-      if (cashierId && isValidUUID(cashierId)) {
-        orderData.cashier_id = cashierId;
-      }
-
-      // Add customer if selected
+      // Add customer info
       if (selectedCustomer?.id && isValidUUID(selectedCustomer.id)) {
         orderData.customer_id = selectedCustomer.id;
+        orderData.customer_name = selectedCustomer.name;
       }
 
-      // Add table if dine-in
-      if (orderType === "dine_in" && selectedTableId) {
+      if (customerPhone) {
+        orderData.customer_phone = customerPhone;
+      }
+
+      // Add table info for dine-in
+      if (orderType === 'dine_in' && selectedTableId) {
         const selectedTable = tables.find(t => t.id === selectedTableId);
         if (selectedTable && isValidUUID(selectedTable.id)) {
           orderData.table_id = selectedTable.id;
-          console.log("✅ Adding table_id:", selectedTable.id);
+          orderData.table_number = selectedTable.table_number;
         } else {
-          toast.error("Invalid table selection. Please select a valid table.");
+          toast.error('Invalid table selection. Please select a valid table.');
           return;
         }
       }
 
-      console.log("📝 Creating order with data:", orderData);
+      console.log("📝 Creating POS order with data:", orderData);
 
-      // Create order with proper error handling
+      // Create order
       const { data: order, error: orderError } = await supabase
         .from("orders")
         .insert([orderData])
@@ -652,99 +775,9 @@ const POS = () => {
 
       if (orderError) {
         console.error("❌ Order creation error:", orderError);
-        
-        // If error is about RLS or foreign key, try without cashier_id
-        if (orderError.message.includes("cashier_id") || 
-            orderError.message.includes("foreign key") ||
-            orderError.message.includes("violates") ||
-            orderError.message.includes("row-level security")) {
-          console.log("🔄 Retrying without cashier_id...");
-          delete orderData.cashier_id;
-          
-          const { data: retryResult, error: retryError } = await supabase
-            .from("orders")
-            .insert([orderData])
-            .select()
-            .single();
-            
-          if (retryError) {
-            console.error("❌ Retry failed:", retryError);
-            throw new Error(retryError.message || "Failed to create order");
-          }
-          
-          console.log("✅ Order created without cashier_id:", retryResult);
-          
-          // Continue with retryResult
-          const order = retryResult;
-          
-          // Create order items
-          if (orderItems.length > 0) {
-            const orderItemsData = orderItems.map(item => ({
-              order_id: order.id,
-              menu_item_id: item.menu_item_id || null,
-              quantity: item.quantity,
-              unit_price: item.unit_price,
-              subtotal: item.subtotal,
-              kds_status: "pending",
-            }));
-
-            const { error: itemsError } = await supabase
-              .from("order_items")
-              .insert(orderItemsData);
-
-            if (itemsError) {
-              console.error("Order items error:", itemsError);
-              throw new Error(itemsError.message || "Failed to create order items");
-            }
-          }
-
-          // Update table status if dine-in
-          if (orderType === "dine_in" && selectedTableId) {
-            try {
-              const { error: tableError } = await supabase
-                .from("restaurant_tables")
-                .update({ status: "occupied" })
-                .eq("id", selectedTableId);
-              
-              if (tableError) {
-                console.warn("Table status update failed:", tableError);
-              }
-            } catch (tableError) {
-              console.warn("Table status update failed:", tableError);
-            }
-          }
-
-          // Store last order for receipt
-          setLastOrder({
-            orderNumber: order.order_number,
-            orderType: order.order_type,
-            items: orderItems,
-            subtotal,
-            tax,
-            total,
-            paymentMethod,
-            cashierName: profile?.full_name || "Cashier",
-            customerName: selectedCustomer?.name || "Guest",
-          });
-
-          setOrderItems([]);
-          setCheckoutOpen(false);
-          setSelectedTableId("");
-
-          toast.success(`Order #${order.order_number} created successfully!`);
-
-          setTimeout(() => {
-            handlePrint();
-          }, 500);
-          
-          setIsSubmitting(false);
-          return;
-        }
-        
         throw new Error(orderError.message || "Failed to create order");
       }
 
-      // If order was created successfully with cashier_id
       // Create order items
       if (orderItems.length > 0) {
         const orderItemsData = orderItems.map(item => ({
@@ -769,17 +802,30 @@ const POS = () => {
       // Update table status if dine-in
       if (orderType === "dine_in" && selectedTableId) {
         try {
-          const { error: tableError } = await supabase
+          await supabase
             .from("restaurant_tables")
             .update({ status: "occupied" })
             .eq("id", selectedTableId);
-          
-          if (tableError) {
-            console.warn("Table status update failed:", tableError);
-          }
         } catch (tableError) {
           console.warn("Table status update failed:", tableError);
         }
+      }
+
+      // 🔔 Send to KDS immediately using send() (works correctly)
+      try {
+        const channel = supabase.channel('kds-realtime');
+        await channel.send({
+          type: 'broadcast',
+          event: 'order-verified',
+          payload: { 
+            orderId: order.id,
+            orderNumber: order.order_number,
+            timestamp: new Date().toISOString()
+          },
+        });
+        console.log(`✅ Broadcast sent to KDS for order #${order.order_number}`);
+      } catch (broadcastError) {
+        console.error('Error sending broadcast to KDS:', broadcastError);
       }
 
       // Store last order for receipt
@@ -799,7 +845,7 @@ const POS = () => {
       setCheckoutOpen(false);
       setSelectedTableId("");
 
-      toast.success(`Order #${order.order_number} created successfully!`);
+      toast.success(`Order #${order.order_number} created and sent to kitchen! 🍳`);
 
       setTimeout(() => {
         handlePrint();
@@ -841,10 +887,14 @@ const POS = () => {
 
           <div className="flex items-center gap-3 flex-wrap">
             <div className="bg-white/10 backdrop-blur-sm rounded-lg px-3 py-2">
+              <Badge variant="secondary" className="bg-white/20 text-white">
+                {pendingOrders.length} Pending
+              </Badge>
+            </div>
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg px-3 py-2">
               <Select 
                 value={selectedBranch} 
                 onValueChange={(value) => {
-                  console.log("Branch selected:", value);
                   setSelectedBranch(value);
                   setSelectedTableId("");
                 }}
@@ -863,12 +913,6 @@ const POS = () => {
               </Select>
             </div>
 
-            <div className="bg-white/10 backdrop-blur-sm rounded-lg px-3 py-2">
-              <Badge variant="secondary" className="bg-white/20 text-white">
-                {orderItems.length} Items
-              </Badge>
-            </div>
-
             <NotificationCenter />
             
             <Button
@@ -884,76 +928,81 @@ const POS = () => {
         </div>
       </header>
 
-      {/* SEARCH */}
-      <div className="bg-muted/50 p-3 border-b border-border">
-        <div className="flex items-center gap-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              placeholder="Search menu items..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 bg-background"
-            />
-          </div>
-          <Badge variant="outline" className="whitespace-nowrap">
-            {menuItems.length} Items Available
-          </Badge>
-        </div>
-      </div>
-
-      {/* MAIN */}
+      {/* MAIN CONTENT - Split into two sections */}
       <div className="flex flex-1 overflow-hidden gap-2 p-2">
-        {/* MENU */}
-        <div className="flex-1 overflow-auto p-4 bg-card rounded-lg shadow-lg border border-border/50">
-          {searchQuery ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {filteredItems.map(item => (
-                <MenuItemCard 
-                  key={item.id} 
-                  item={item}
-                  category={categories.find(c => c.id === item.category_id)}
-                  onSelect={handleItemSelect}
+        
+        {/* LEFT SIDE: Menu and Order Creation */}
+        <div className="flex-1 flex flex-col gap-2">
+          {/* SEARCH */}
+          <div className="bg-muted/50 p-3 rounded-lg border border-border">
+            <div className="flex items-center gap-4">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search menu items..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10 bg-background"
                 />
-              ))}
+              </div>
+              <Badge variant="outline" className="whitespace-nowrap">
+                {menuItems.length} Items Available
+              </Badge>
             </div>
-          ) : (
-            categories.map(cat => {
-              const categoryItems = itemsByCategory[cat.id] || [];
-              if (categoryItems.length === 0) return null;
-              
-              return (
-                <div key={cat.id} className="mb-8">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div
-                      className="w-1 h-8 rounded-full"
-                      style={{ backgroundColor: cat.color || "#3059eb" }}
-                    />
-                    <h2 className="text-2xl font-bold text-foreground">{cat.name}</h2>
-                    <Badge variant="secondary" className="bg-muted text-foreground">
-                      {categoryItems.length} items
-                    </Badge>
-                  </div>
+          </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {categoryItems.map((item: any) => (
-                      <MenuItemCard 
-                        key={item.id} 
-                        item={item}
-                        category={cat}
-                        onSelect={handleItemSelect}
+          {/* MENU */}
+          <div className="flex-1 overflow-auto p-4 bg-card rounded-lg shadow-lg border border-border/50">
+            {searchQuery ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {filteredItems.map(item => (
+                  <MenuItemCard 
+                    key={item.id} 
+                    item={item}
+                    category={categories.find(c => c.id === item.category_id)}
+                    onSelect={handleItemSelect}
+                  />
+                ))}
+              </div>
+            ) : (
+              categories.map(cat => {
+                const categoryItems = itemsByCategory[cat.id] || [];
+                if (categoryItems.length === 0) return null;
+                
+                return (
+                  <div key={cat.id} className="mb-8">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div
+                        className="w-1 h-8 rounded-full"
+                        style={{ backgroundColor: cat.color || "#3059eb" }}
                       />
-                    ))}
+                      <h2 className="text-2xl font-bold text-foreground">{cat.name}</h2>
+                      <Badge variant="secondary" className="bg-muted text-foreground">
+                        {categoryItems.length} items
+                      </Badge>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                      {categoryItems.map((item: any) => (
+                        <MenuItemCard 
+                          key={item.id} 
+                          item={item}
+                          category={cat}
+                          onSelect={handleItemSelect}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
         </div>
 
-        {/* ORDER PANEL */}
-        <div className="w-full lg:w-[400px] flex-shrink-0">
-          <div className="h-full bg-card rounded-lg shadow-lg border border-border/50 overflow-hidden">
+        {/* RIGHT SIDE: Order Panel and Pending Orders */}
+        <div className="w-full lg:w-[450px] flex-shrink-0 flex flex-col gap-2">
+          {/* ORDER PANEL */}
+          <div className="h-[50%] bg-card rounded-lg shadow-lg border border-border/50 overflow-hidden">
             <OrderPanel
               items={orderItems}
               onRemoveItem={handleRemoveItem}
@@ -961,10 +1010,81 @@ const POS = () => {
               onClearOrder={handleClear}
             />
           </div>
+
+          {/* PENDING ORDERS - VERIFICATION SECTION */}
+          <div className="h-[50%] bg-card rounded-lg shadow-lg border border-border/50 overflow-hidden">
+            <div className="px-4 py-3 bg-gradient-to-r from-yellow-50 to-orange-50 border-b border-yellow-200">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-5 h-5 text-yellow-600" />
+                  <h3 className="font-bold text-gray-900">Pending Verifications</h3>
+                </div>
+                <Badge className="bg-yellow-500 text-white border-0 px-3 py-1">
+                  {pendingOrders.length} orders
+                </Badge>
+              </div>
+            </div>
+            
+            <ScrollArea className="h-[calc(100%-60px)] p-4">
+              {pendingLoading ? (
+                <div className="flex items-center justify-center h-full">
+                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : pendingOrders.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-center">
+                  <div className="p-4 bg-gray-100 rounded-full mb-3">
+                    <Bell className="w-10 h-10 text-gray-400" />
+                  </div>
+                  <p className="text-gray-500 font-medium">No pending orders</p>
+                  <p className="text-sm text-gray-400">Waiting for customer orders</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {pendingOrders.map((order) => (
+                    <Card 
+                      key={order.id} 
+                      className="p-4 hover:shadow-lg transition-all duration-300 border-l-4 border-l-yellow-500 bg-white"
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-lg font-bold text-gray-900">#{order.order_number}</span>
+                            <Badge variant="outline" className="text-xs capitalize">
+                              {order.order_type?.replace('_', ' ')}
+                            </Badge>
+                          </div>
+                          {order.customer_name && (
+                            <p className="text-sm text-gray-600">Customer: {order.customer_name}</p>
+                          )}
+                          {order.table_number && (
+                            <p className="text-xs text-gray-500">Table: {order.table_number}</p>
+                          )}
+                          <p className="text-sm text-gray-500 mt-1">
+                            {order.order_items?.length || 0} items
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-lg font-bold text-primary">Rs. {order.total_amount?.toFixed(2)}</p>
+                          <Button
+                            size="sm"
+                            onClick={() => openVerifyDialog(order)}
+                            className="mt-2 bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white"
+                          >
+                            <CheckCircle className="w-3 h-3 mr-1" />
+                            Verify
+                          </Button>
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </ScrollArea>
+          </div>
         </div>
       </div>
 
-      {/* CHECKOUT */}
+      {/* CHECKOUT DIALOG */}
       <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}>
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader className="bg-gradient-to-r from-primary to-secondary/80 -mx-6 -mt-6 px-6 py-4 rounded-t-lg">
@@ -978,7 +1098,7 @@ const POS = () => {
           </DialogHeader>
           
           <div className="space-y-6 py-4">
-            {/* Branch Selection (read-only in checkout) */}
+            {/* Branch Selection */}
             <div className="space-y-3 bg-muted/30 p-4 rounded-lg border border-border">
               <Label className="text-sm font-semibold flex items-center gap-2">
                 <Store className="w-4 h-4 text-primary" />
@@ -987,12 +1107,6 @@ const POS = () => {
               <div className="font-medium text-foreground">
                 {branches.find(b => b.id === selectedBranch)?.branch_name || "No branch selected"}
               </div>
-              {!selectedBranch && (
-                <div className="flex items-center gap-2 text-sm text-warning">
-                  <AlertCircle className="w-4 h-4" />
-                  Please select a valid branch from the header
-                </div>
-              )}
             </div>
 
             <Separator />
@@ -1065,38 +1179,69 @@ const POS = () => {
                   </SelectTrigger>
                   <SelectContent>
                     {tables && tables.length > 0 ? (
-                      tables.map((table) => (
-                        <SelectItem key={table.id} value={table.id}>
-                          Table #{table.table_number} ({table.seats} seats) - {table.status || 'Available'}
-                        </SelectItem>
-                      ))
+                      tables.map((table) => {
+                        const isAvailable = table.status === 'available';
+                        return (
+                          <SelectItem 
+                            key={table.id} 
+                            value={table.id}
+                            disabled={!isAvailable}
+                            className={!isAvailable ? 'opacity-50 cursor-not-allowed' : ''}
+                          >
+                            <div className="flex items-center justify-between w-full">
+                              <span>
+                                Table #{table.table_number} ({table.seats} {table.seats === 1 ? 'seat' : 'seats'})
+                              </span>
+                              <span className={`text-xs ml-2 ${isAvailable ? 'text-green-600' : 'text-red-500'}`}>
+                                {isAvailable ? '✅ Available' : '🔴 Occupied'}
+                              </span>
+                            </div>
+                          </SelectItem>
+                        );
+                      })
                     ) : (
                       <SelectItem value="no-tables" disabled>
-                        No tables available
+                        {tablesLoading ? 'Loading tables...' : 'No tables available'}
                       </SelectItem>
                     )}
                   </SelectContent>
                 </Select>
-                {(!tables || tables.length === 0) && (
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">
-                      No available tables. Please check back later.
-                    </p>
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      onClick={() => refetchTables()}
-                      className="w-full"
-                    >
-                      Refresh Tables
-                    </Button>
+                
+                {tablesLoading && (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Loading tables...
                   </div>
                 )}
+                
                 {selectedTableId && selectedTableId !== "no-tables" && tables && tables.length > 0 && (
-                  <p className="text-sm text-green-600">
-                    ✅ Table selected: #{tables.find(t => t.id === selectedTableId)?.table_number || selectedTableId}
-                  </p>
+                  (() => {
+                    const selectedTable = tables.find(t => t.id === selectedTableId);
+                    if (!selectedTable) return null;
+                    const isAvailable = selectedTable.status === 'available';
+                    return (
+                      <div className={`flex items-center gap-2 text-sm ${isAvailable ? 'text-green-600' : 'text-red-500'}`}>
+                        {isAvailable ? (
+                          <CheckCircle className="w-4 h-4" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4" />
+                        )}
+                        Table #{selectedTable.table_number} - {isAvailable ? 'Available' : 'Occupied'}
+                      </div>
+                    );
+                  })()
                 )}
+                
+                {/* Refresh button */}
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => refetchTables()}
+                  className="w-full mt-2"
+                >
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Refresh Tables
+                </Button>
               </div>
             )}
 
@@ -1146,22 +1291,25 @@ const POS = () => {
             </div>
           </div>
 
-          <div className="flex gap-3">
+          <DialogFooter>
             <Button 
               variant="outline" 
               onClick={() => setCheckoutOpen(false)} 
-              className="flex-1 border-destructive text-destructive hover:bg-destructive/10"
+              className="border-destructive text-destructive hover:bg-destructive/10"
               disabled={isSubmitting}
             >
               Cancel
             </Button>
             <Button 
               onClick={confirmCheckout} 
-              className="flex-1 bg-gradient-to-r from-primary to-secondary text-white hover:shadow-lg transition-all duration-300"
+              className="bg-gradient-to-r from-primary to-secondary text-white hover:shadow-lg transition-all duration-300"
               disabled={isSubmitting}
             >
               {isSubmitting ? (
-                <>Processing...</>
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Processing...
+                </>
               ) : (
                 <>
                   <CheckCircle className="w-4 h-4 mr-2" />
@@ -1169,7 +1317,96 @@ const POS = () => {
                 </>
               )}
             </Button>
-          </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* VERIFY ORDER DIALOG */}
+      <Dialog open={isVerifyDialogOpen} onOpenChange={setIsVerifyDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader className="bg-gradient-to-r from-green-500 to-emerald-500 -mx-6 -mt-6 px-6 py-4 rounded-t-lg">
+            <DialogTitle className="text-white text-2xl flex items-center gap-2">
+              <CheckCircle className="w-6 h-6" />
+              Verify Order
+            </DialogTitle>
+            <DialogDescription className="text-white/80">
+              Confirm payment and send order to kitchen
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedPendingOrder && (
+            <div className="space-y-6 py-4">
+              {/* Order Details */}
+              <div className="bg-muted/30 p-4 rounded-lg border border-border">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-lg font-bold">Order #{selectedPendingOrder.order_number}</span>
+                  <Badge variant="outline" className="capitalize">
+                    {selectedPendingOrder.order_type?.replace('_', ' ')}
+                  </Badge>
+                </div>
+                {selectedPendingOrder.customer_name && (
+                  <p className="text-sm text-muted-foreground">Customer: {selectedPendingOrder.customer_name}</p>
+                )}
+                {selectedPendingOrder.table_number && (
+                  <p className="text-sm text-muted-foreground">Table: {selectedPendingOrder.table_number}</p>
+                )}
+                <p className="text-sm text-muted-foreground">Items: {selectedPendingOrder.order_items?.length || 0}</p>
+                <p className="text-xl font-bold text-primary mt-2">Total: Rs. {selectedPendingOrder.total_amount?.toFixed(2)}</p>
+              </div>
+
+              {/* Payment Method Selection */}
+              <div className="space-y-3">
+                <Label className="text-sm font-semibold">Payment Method</Label>
+                <RadioGroup value={verifyPaymentMethod} onValueChange={(v: any) => setVerifyPaymentMethod(v)}>
+                  <div className="grid grid-cols-3 gap-3">
+                    {[
+                      { value: "cash", label: "Cash", icon: Coins },
+                      { value: "easypaisa", label: "Easypaisa", icon: Smartphone },
+                      { value: "card", label: "Card", icon: CreditCard },
+                    ].map(({ value, label, icon: Icon }) => (
+                      <div key={value} className="flex items-center space-x-2">
+                        <RadioGroupItem value={value} id={`verify-${value}`} />
+                        <Label htmlFor={`verify-${value}`} className="cursor-pointer flex items-center gap-2 capitalize">
+                          <Icon className="w-4 h-4 text-muted-foreground" />
+                          {label}
+                        </Label>
+                      </div>
+                    ))}
+                  </div>
+                </RadioGroup>
+              </div>
+
+              <div className="bg-yellow-50 border border-yellow-200 p-3 rounded-lg">
+                <p className="text-sm text-yellow-800 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                  <span>By verifying this order, you confirm that payment has been received and the order will be sent to the kitchen.</span>
+                </p>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsVerifyDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleVerifyOrder}
+              disabled={isVerifying}
+              className="bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white"
+            >
+              {isVerifying ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Verifying...
+                </>
+              ) : (
+                <>
+                  <CheckCircle className="w-4 h-4 mr-2" />
+                  Confirm & Send to Kitchen
+                </>
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

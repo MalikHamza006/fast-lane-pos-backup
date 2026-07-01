@@ -79,8 +79,13 @@ export default {
         'gradient-success': 'linear-gradient(135deg, hsl(142 76% 36%) 0%, hsl(142 76% 46%) 100%)',
         'gradient-warning': 'linear-gradient(135deg, hsl(24 95% 53%) 0%, hsl(43 74% 66%) 100%)',
       },
+      fontFamily: {
+        sans: ["Outfit", "sans-serif"],
+      },
       boxShadow: {
         'glow': '0 0 20px hsl(60 100% 50% / 0.3)',
+        'premium': '0 10px 30px -10px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.01)',
+        'premium-hover': '0 20px 40px -12px rgba(67, 97, 238, 0.12), 0 1px 3px rgba(0, 0, 0, 0.03)',
       },
       borderRadius: {
         lg: "var(--radius)",

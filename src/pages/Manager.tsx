@@ -36,7 +36,37 @@ import { AttendanceManagement } from "@/components/manager/AttendanceManagement"
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Loader2, BarChart3, LayoutDashboard } from "lucide-react";
+import { 
+  Loader2, 
+  LayoutDashboard, 
+  BarChart3, 
+  TrendingUp, 
+  ShoppingCart, 
+  Utensils, 
+  ClipboardList, 
+  Calendar, 
+  Truck, 
+  QrCode, 
+  Layers, 
+  BookOpen, 
+  Package, 
+  Users, 
+  Clock, 
+  CalendarDays, 
+  FileText, 
+  Coins, 
+  FileSpreadsheet, 
+  MessageSquare, 
+  GitBranch, 
+  Key, 
+  Lock, 
+  ShieldCheck, 
+  Database,
+  Home,
+  Heart,
+  RefreshCw,
+  Gift
+} from "lucide-react";
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
 
@@ -45,6 +75,7 @@ export default function Manager() {
   const { user, loading: authLoading } = useAuth();
   const [checkComplete, setCheckComplete] = useState(false);
   const [hasAccess, setHasAccess] = useState(false);
+  const [activeTab, setActiveTab] = useState("kpi");
 
   // CRITICAL FIX: If not on /manager, DON'T RENDER ANYTHING
   // This prevents the Manager component from interfering with sub-routes
@@ -148,237 +179,146 @@ export default function Manager() {
 
   console.log("✅ Manager dashboard rendering at:", location.pathname);
 
+  const tabOptions = [
+    { value: "kpi", label: "KPI Dashboard", category: "Overview & Analytics", icon: LayoutDashboard },
+    { value: "analytics", label: "Analytics", category: "Overview & Analytics", icon: BarChart3 },
+    { value: "employee-analytics", label: "Performance", category: "Overview & Analytics", icon: TrendingUp },
+
+    { value: "orders", label: "Orders Overview", category: "Operations", icon: ShoppingCart },
+    { value: "kitchen", label: "Kitchen Display", category: "Operations", icon: Utensils },
+    { value: "tables", label: "Table Layouts", category: "Operations", icon: ClipboardList },
+    { value: "reservations", label: "Reservations", category: "Operations", icon: Calendar },
+    { value: "delivery", label: "Deliveries", category: "Operations", icon: Truck },
+    { value: "qr-codes", label: "QR Code Ordering", category: "Operations", icon: QrCode },
+    { value: "menu", label: "Menu Items", category: "Operations", icon: Layers },
+    { value: "combos", label: "Combo Meals", category: "Operations", icon: Gift },
+    { value: "recipes", label: "Recipe Book", category: "Operations", icon: BookOpen },
+    { value: "promotions", label: "Promotions", category: "Operations", icon: Heart },
+    { value: "loyalty", label: "Loyalty Program", category: "Operations", icon: Heart },
+    { value: "bulk-orders", label: "Bulk Orders", category: "Operations", icon: Truck },
+
+    { value: "inventory", label: "Stock Inventory", category: "Inventory & Supply", icon: Package },
+    { value: "suppliers", label: "Supplier List", category: "Inventory & Supply", icon: Users },
+    { value: "reordering", label: "Smart Reordering", category: "Inventory & Supply", icon: RefreshCw },
+
+    { value: "employees", label: "Employee Accounts", category: "Staff & Shifts", icon: Users },
+    { value: "attendance", label: "Attendance Logs", category: "Staff & Shifts", icon: Clock },
+    { value: "shifts", label: "Shift Calendars", category: "Staff & Shifts", icon: CalendarDays },
+
+    { value: "reports", label: "Detailed Reports", category: "Finance & Reports", icon: FileText },
+    { value: "financial", label: "Financial Records", category: "Finance & Reports", icon: Coins },
+    { value: "tax", label: "Tax Reports", category: "Finance & Reports", icon: FileSpreadsheet },
+    { value: "feedback", label: "User Feedback", category: "Finance & Reports", icon: MessageSquare },
+
+    { value: "branches", label: "Branch Locations", category: "System Configuration", icon: GitBranch },
+    { value: "user-roles", label: "User Roles", category: "System Configuration", icon: Key },
+    { value: "categories", label: "Categories", category: "System Configuration", icon: Layers },
+    { value: "security", label: "Security & Auditing", category: "System Configuration", icon: Lock },
+    { value: "2fa", label: "2FA Settings", category: "System Configuration", icon: ShieldCheck },
+    { value: "retention", label: "Data Retention", category: "System Configuration", icon: Database },
+  ];
+
+  const categories = [
+    "Overview & Analytics",
+    "Operations",
+    "Inventory & Supply",
+    "Staff & Shifts",
+    "Finance & Reports",
+    "System Configuration"
+  ];
+
   return (
-    <div className="min-h-screen bg-[#F5F7FB]">
-      {/* Header with cleaner design */}
-      <div className="relative bg-white border-b border-[#E8EDF2] shadow-sm">
-        <div className="container mx-auto px-4 py-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-[#4361EE] shadow-lg shadow-blue-200">
-                <LayoutDashboard className="h-7 w-7 text-white" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold text-[#2B2D42]">Manager Dashboard</h1>
-                <p className="text-sm text-gray-500 mt-0.5">Operational control center</p>
-              </div>
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* Header with cleaner, premium design */}
+      <header className="border-b bg-card/60 backdrop-blur-md sticky top-0 z-40 px-6 py-4">
+        <div className="container mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="p-2.5 rounded-xl bg-primary/10 text-primary shadow-sm">
+              <LayoutDashboard className="h-6 w-6" />
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Link to="/hr/payroll">
-                <Button variant="outline" className="border-[#E8EDF2] hover:border-[#4361EE] hover:bg-[#EEF2FF] hover:text-[#4361EE] text-gray-700 transition-all duration-200">
-                  Payroll
-                </Button>
-              </Link>
-              <Link to="/support-portal">
-                <Button variant="outline" className="border-[#E8EDF2] hover:border-[#4361EE] hover:bg-[#EEF2FF] hover:text-[#4361EE] text-gray-700 transition-all duration-200">
-                  Support
-                </Button>
-              </Link>
-              <Link to="/analytics-hub">
-                <Button className="bg-[#4361EE] hover:bg-[#3451D1] hover:shadow-lg hover:shadow-blue-200 text-white shadow-sm shadow-blue-100 transition-all duration-200">
-                  Analytics Hub
-                </Button>
-              </Link>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-foreground">Manager Dashboard</h1>
+              <p className="text-xs text-muted-foreground mt-0.5">Operational control center</p>
             </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/hr/payroll">
+              <Button variant="outline" size="sm" className="text-xs h-9 hover-lift border-border hover:border-primary hover:bg-primary/5 hover:text-primary transition-all duration-200">
+                Payroll
+              </Button>
+            </Link>
+            <Link to="/support-portal">
+              <Button variant="outline" size="sm" className="text-xs h-9 hover-lift border-border hover:border-primary hover:bg-primary/5 hover:text-primary transition-all duration-200">
+                Support
+              </Button>
+            </Link>
+            <Link to="/analytics-hub">
+              <Button size="sm" className="text-xs h-9 bg-primary hover:bg-primary/95 text-primary-foreground shadow-sm hover-lift transition-all duration-200">
+                Analytics Hub
+              </Button>
+            </Link>
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="container mx-auto px-4 py-6">
-        <Tabs defaultValue="kpi" className="w-full space-y-6">
-          {/* Tab Navigation with cleaner styling */}
-          <div className="bg-white rounded-xl border border-[#E8EDF2] shadow-sm p-1.5">
-            <div className="overflow-x-auto -mx-1.5 px-1.5 scrollbar-hide">
-              <TabsList className="inline-flex h-auto w-full min-w-max gap-1 bg-transparent p-0">
-                <TabsTrigger 
-                  value="kpi" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  KPI Dashboard
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="analytics" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Analytics
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="reports" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Reports
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="financial" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Financial
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="tax" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Tax Reports
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="feedback" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Feedback
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="kitchen" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Kitchen
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="reservations" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Reservations
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="delivery" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Delivery
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="qr-codes" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  QR Codes
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="suppliers" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Suppliers
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="shifts" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Shifts
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="attendance" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Attendance
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="orders" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Orders
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="inventory" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Inventory
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="reordering" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Smart Reorder
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="recipes" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Recipes
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="menu" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Menu
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="combos" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Combos
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="promotions" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Promotions
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="employees" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Employees
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="employee-analytics" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Performance
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="tables" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Tables
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="loyalty" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Loyalty
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="branches" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Branches
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="bulk-orders" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Bulk Orders
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="user-roles" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  User Roles
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="categories" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Categories
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="security" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Security
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="2fa" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  2FA
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="retention" 
-                  className="data-[state=active]:bg-[#EEF2FF] data-[state=active]:text-[#4361EE] data-[state=active]:shadow-none px-3 py-2 text-sm font-medium text-gray-600 hover:text-[#2B2D42] hover:bg-gray-50 rounded-lg transition-all"
-                >
-                  Data Retention
-                </TabsTrigger>
+      {/* TABS CONTAINER */}
+      <div className="container mx-auto flex-1 flex flex-col px-4 md:px-0">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full flex-1 flex flex-col md:flex-row gap-6 py-6">
+          {/* SIDEBAR */}
+          <aside className="w-full md:w-64 flex-shrink-0 flex flex-col gap-4">
+            {/* Mobile Dropdown */}
+            <div className="md:hidden w-full">
+              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-2">
+                Operational Panels
+              </label>
+              <select
+                value={activeTab}
+                onChange={(e) => setActiveTab(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                {tabOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.category} - {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Desktop Sidebar Navigation */}
+            <div className="hidden md:block bg-card/45 border rounded-2xl p-4 backdrop-blur-sm shadow-premium sticky top-[95px] max-h-[calc(100vh-140px)] overflow-y-auto scrollbar-hide">
+              <TabsList className="flex flex-col h-auto bg-transparent border-0 p-0 m-0 gap-5 w-full items-stretch">
+                {categories.map((cat) => {
+                  const catTabs = tabOptions.filter((t) => t.category === cat);
+                  return (
+                    <div key={cat} className="space-y-1.5">
+                      <h3 className="px-3 text-2xs font-bold tracking-widest text-muted-foreground/60 uppercase select-none">
+                        {cat}
+                      </h3>
+                      <div className="flex flex-col gap-0.5">
+                        {catTabs.map((tab) => {
+                          const Icon = tab.icon;
+                          return (
+                            <TabsTrigger
+                              key={tab.value}
+                              value={tab.value}
+                              className="w-full justify-start px-3 py-2 text-sm rounded-lg data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none hover:bg-muted/40 hover:text-foreground text-muted-foreground transition-all duration-200 font-medium text-left flex items-center gap-2.5"
+                            >
+                              <Icon className="w-4 h-4" />
+                              {tab.label}
+                            </TabsTrigger>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               </TabsList>
             </div>
-          </div>
+          </aside>
+
+          {/* MAIN CONTENT AREA */}
+          <main className="flex-1 px-0">
+            <div className="bg-card/30 border rounded-2xl p-6 shadow-sm min-h-[500px] h-full">
 
           <TabsContent value="kpi" className="space-y-6">
             <ModernKPIDashboard />
@@ -503,6 +443,8 @@ export default function Manager() {
           <TabsContent value="categories">
             <CategoriesCRUD />
           </TabsContent>
+            </div>
+          </main>
         </Tabs>
       </div>
     </div>

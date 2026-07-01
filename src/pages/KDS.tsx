@@ -48,6 +48,11 @@ interface Order {
   status: "pending" | "preparing" | "ready";
   created_at: string;
   kds_started_at?: string | null;
+  pos_status?: string;
+  payment_status?: string;
+  customer_name?: string;
+  table_number?: string;
+  table_id?: string;
 }
 
 /* ---------------- COMPONENT ---------------- */
@@ -74,13 +79,12 @@ const KDS = () => {
     },
   });
 
-  /* ---------------- FETCH ORDER DETAILS - FIXED ---------------- */
+  /* ---------------- FETCH ORDER DETAILS ---------------- */
 
   const fetchOrderDetails = async (orderId: string) => {
     try {
       console.log("Fetching order details for ID:", orderId);
       
-      // Use the UUID 'id' column since it's the primary key
       const { data, error } = await supabase
         .from('orders')
         .select('*')
@@ -99,7 +103,7 @@ const KDS = () => {
     }
   };
 
-  /* ---------------- FETCH ORDER BY NUMBER - FIXED ---------------- */
+  /* ---------------- FETCH ORDER BY NUMBER ---------------- */
 
   const fetchOrderByNumber = async (orderNumber: number) => {
     try {
@@ -138,9 +142,15 @@ const KDS = () => {
             status,
             created_at,
             kds_started_at,
-            branch_id
+            branch_id,
+            pos_status,
+            payment_status,
+            customer_name,
+            table_number,
+            table_id
           `)
           .in("status", ["pending", "preparing", "ready"])
+          .eq("pos_status", "verified")
           .order("created_at", { ascending: false });
 
         if (selectedBranch !== "all") {
@@ -205,19 +215,36 @@ const KDS = () => {
   useEffect(() => {
     const channel = supabase
       .channel("kds-realtime")
+      .on('broadcast', { event: 'order-verified' }, (payload) => {
+        console.log('📦 Verified order received in KDS:', payload);
+        queryClient.invalidateQueries({ queryKey: ['kds_orders'] });
+        toast.info('New order received from POS! 🍽️', {
+          icon: <Bell className="w-4 h-4 text-blue-500" />,
+          duration: 4000,
+        });
+      })
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "orders" },
-        () => queryClient.invalidateQueries({ queryKey: ["kds_orders"] })
+        (payload) => {
+          console.log('📝 Orders table changed:', payload);
+          queryClient.invalidateQueries({ queryKey: ["kds_orders"] });
+        }
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "order_items" },
-        () => queryClient.invalidateQueries({ queryKey: ["kds_orders"] })
+        (payload) => {
+          console.log('📝 Order items table changed:', payload);
+          queryClient.invalidateQueries({ queryKey: ["kds_orders"] });
+        }
       )
-      .subscribe();
+      .subscribe((status) => {
+        console.log('📡 KDS Realtime subscription status:', status);
+      });
 
     return () => {
+      console.log('🔌 Cleaning up KDS realtime subscription');
       supabase.removeChannel(channel);
     };
   }, [queryClient]);
@@ -272,18 +299,35 @@ const KDS = () => {
 
   const getOrderTypeIcon = (type: string) => {
     switch(type.toLowerCase()) {
-      case 'dine-in': return <Utensils className="w-3 h-3" />;
-      case 'takeaway': return <Package className="w-3 h-3" />;
-      case 'delivery': return <Store className="w-3 h-3" />;
-      default: return <Utensils className="w-3 h-3" />;
+      case 'dine_in':
+      case 'dine-in': 
+        return <Utensils className="w-3 h-3" />;
+      case 'takeaway': 
+        return <Package className="w-3 h-3" />;
+      case 'drive_thru':
+        return <Store className="w-3 h-3" />;
+      case 'delivery': 
+        return <Store className="w-3 h-3" />;
+      default: 
+        return <Utensils className="w-3 h-3" />;
     }
+  };
+
+  const formatOrderType = (type: string) => {
+    const map: Record<string, string> = {
+      'dine_in': 'Dine In',
+      'dine-in': 'Dine In',
+      'takeaway': 'Takeaway',
+      'drive_thru': 'Drive Thru',
+      'delivery': 'Delivery'
+    };
+    return map[type] || type;
   };
 
   /* ---------------- ACTIONS ---------------- */
 
   const startPreparing = async (id: string) => {
     try {
-      // First, verify the order exists
       const order = await fetchOrderDetails(id);
       if (!order) {
         toast.error("Order not found");
@@ -305,6 +349,7 @@ const KDS = () => {
       }
 
       toast.success("Cooking started");
+      queryClient.invalidateQueries({ queryKey: ["kds_orders"] });
     } catch (error) {
       console.error("Exception in startPreparing:", error);
       toast.error("Failed to start preparation");
@@ -313,7 +358,6 @@ const KDS = () => {
 
   const markReady = async (id: string) => {
     try {
-      // First, verify the order exists
       const order = await fetchOrderDetails(id);
       if (!order) {
         toast.error("Order not found");
@@ -334,6 +378,7 @@ const KDS = () => {
       toast.success("Order ready!", {
         icon: <SquareCheckBig className="w-4 h-4 text-green-500" />,
       });
+      queryClient.invalidateQueries({ queryKey: ["kds_orders"] });
     } catch (error: any) {
       console.error("Exception in markReady:", error);
       toast.error(error.message || "Failed to mark order as ready");
@@ -342,13 +387,26 @@ const KDS = () => {
 
   const completeOrder = async (id: string) => {
     try {
-      // First, verify the order exists
       const order = await fetchOrderDetails(id);
       if (!order) {
         toast.error("Order not found");
         return;
       }
 
+      // Get table info from the order
+      const tableId = order.table_id;
+      const tableNumber = order.table_number;
+      
+      console.log("🔍 Completing order:", {
+        orderId: order.id,
+        orderNumber: order.order_number,
+        tableId: tableId,
+        tableNumber: tableNumber,
+        orderType: order.order_type,
+        status: order.status
+      });
+
+      // Update order status to completed
       const { data, error } = await supabase
         .from("orders")
         .update({
@@ -364,8 +422,69 @@ const KDS = () => {
         return;
       }
 
-      console.log("Completed order data:", data);
+      console.log(`✅ Order #${order.order_number} completed`);
+
+      // Reset table status if this was a dine-in order
+      const isDineIn = order.order_type === 'dine_in' || order.order_type === 'dine-in';
+      
+      if (isDineIn && (tableId || tableNumber)) {
+        console.log(`🍽️ Resetting table for dine-in order #${order.order_number}`);
+        
+        try {
+          let query = supabase
+            .from("restaurant_tables")
+            .update({ 
+              status: "available",
+              current_order_id: null 
+            });
+
+          // Prefer table_id if available, otherwise use table_number
+          if (tableId) {
+            query = query.eq("id", tableId);
+            console.log(`🔍 Resetting by table ID: ${tableId}`);
+          } else if (tableNumber) {
+            query = query.eq("table_number", tableNumber);
+            console.log(`🔍 Resetting by table number: ${tableNumber}`);
+          }
+
+          const { data: tableData, error: tableError } = await query.select();
+
+          if (tableError) {
+            console.error("Error resetting table status:", tableError);
+            toast.warning("Order completed but table status update failed");
+          } else if (tableData && tableData.length > 0) {
+            console.log(`✅ Table ${tableNumber || tableId} reset to available`, tableData);
+          } else {
+            console.log(`⚠️ No table found with ${tableId ? 'ID' : 'number'} ${tableId || tableNumber}`);
+            
+            // Try the other method as fallback
+            if (tableId && tableNumber) {
+              console.log(`🔄 Trying fallback with table_number: ${tableNumber}`);
+              const { data: fallbackData, error: fallbackError } = await supabase
+                .from("restaurant_tables")
+                .update({ 
+                  status: "available",
+                  current_order_id: null 
+                })
+                .eq("table_number", tableNumber)
+                .select();
+
+              if (!fallbackError && fallbackData && fallbackData.length > 0) {
+                console.log(`✅ Table #${tableNumber} reset to available (fallback)`, fallbackData);
+              }
+            }
+          }
+        } catch (tableError) {
+          console.error("Error in table reset:", tableError);
+        }
+      } else {
+        console.log(`ℹ️ Order #${order.order_number} is not a dine-in order or has no table info`);
+      }
+
       toast.success("Order completed!");
+      queryClient.invalidateQueries({ queryKey: ["kds_orders"] });
+      queryClient.invalidateQueries({ queryKey: ["tables"] });
+      
     } catch (error) {
       console.error("Exception in completeOrder:", error);
       toast.error("Failed to complete order");
@@ -636,14 +755,25 @@ const KDS = () => {
                               <span className="text-lg font-bold text-gray-900">#{order.order_number}</span>
                               <Badge variant="outline" className="text-[10px] capitalize flex items-center gap-1">
                                 {getOrderTypeIcon(order.order_type)}
-                                {order.order_type}
+                                {formatOrderType(order.order_type)}
                               </Badge>
                             </div>
+                            {order.customer_name && (
+                              <p className="text-xs text-gray-600">Customer: {order.customer_name}</p>
+                            )}
+                            {order.table_number && (
+                              <p className="text-xs text-gray-500">Table: {order.table_number}</p>
+                            )}
                             {order.branches && (
                               <p className="text-xs text-gray-500 flex items-center gap-1">
                                 <Store className="w-3 h-3" />
                                 {order.branches.branch_name}
                               </p>
+                            )}
+                            {order.payment_status && (
+                              <Badge variant="outline" className="text-[10px] mt-1 bg-green-50 text-green-700 border-green-200">
+                                ✓ Paid
+                              </Badge>
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-sm font-mono font-bold px-3 py-1.5 rounded-xl bg-blue-100 text-blue-600">
@@ -740,9 +870,15 @@ const KDS = () => {
                               <span className="text-lg font-bold text-gray-900">#{order.order_number}</span>
                               <Badge variant="outline" className="text-[10px] capitalize flex items-center gap-1">
                                 {getOrderTypeIcon(order.order_type)}
-                                {order.order_type}
+                                {formatOrderType(order.order_type)}
                               </Badge>
                             </div>
+                            {order.customer_name && (
+                              <p className="text-xs text-gray-600">Customer: {order.customer_name}</p>
+                            )}
+                            {order.table_number && (
+                              <p className="text-xs text-gray-500">Table: {order.table_number}</p>
+                            )}
                             {order.branches && (
                               <p className="text-xs text-gray-500 flex items-center gap-1">
                                 <Store className="w-3 h-3" />
@@ -838,9 +974,15 @@ const KDS = () => {
                             <span className="text-lg font-bold text-green-600">#{order.order_number}</span>
                             <Badge variant="outline" className="text-[10px] capitalize flex items-center gap-1">
                               {getOrderTypeIcon(order.order_type)}
-                              {order.order_type}
+                              {formatOrderType(order.order_type)}
                             </Badge>
                           </div>
+                          {order.customer_name && (
+                            <p className="text-xs text-gray-600">Customer: {order.customer_name}</p>
+                          )}
+                          {order.table_number && (
+                            <p className="text-xs text-gray-500">Table: {order.table_number}</p>
+                          )}
                           {order.branches && (
                             <p className="text-xs text-gray-500 flex items-center gap-1">
                               <Store className="w-3 h-3" />
